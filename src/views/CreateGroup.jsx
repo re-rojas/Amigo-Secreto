@@ -1,22 +1,28 @@
 import { useState } from 'react'
 import WaxSeal from '../components/WaxSeal'
-import { pairKey } from '../lib/draw'
+import { blockKey } from '../lib/draw'
 import { newId } from '../lib/storage'
+import { cleanText } from '../lib/codec'
 
-export default function CreateGroup({ group, onChange, onDraw, error }) {
+export default function CreateGroup({ group, onChange, onDraw, error, busy = false }) {
   const [draft, setDraft] = useState('')
   const [inputError, setInputError] = useState('')
   const [openRow, setOpenRow] = useState(null)
 
-  const { people, exclusions } = group
-  const blocked = new Set(exclusions.map(([a, b]) => pairKey(a, b)))
-  const exclusionsOf = (id) => people.filter((p) => p.id !== id && blocked.has(pairKey(id, p.id)))
+  // Exclusiones con dirección: [quién regala, a quién no puede regalarle]
+  const { people, blocks } = group
+  const blocked = new Set(blocks.map(([g, r]) => blockKey(g, r)))
+  const isBlocked = (giver, receiver) => blocked.has(blockKey(giver, receiver))
+  const othersOf = (id) => people.filter((o) => o.id !== id)
+  const cannotGiveTo = (id) => othersOf(id).filter((o) => isBlocked(id, o.id))
+  const cannotReceiveFrom = (id) => othersOf(id).filter((o) => isBlocked(o.id, id))
 
   const set = (patch) => onChange({ ...group, ...patch })
 
   const addPerson = (e) => {
     e.preventDefault()
-    const name = draft.trim().replace(/\s+/g, ' ')
+    // Sin caracteres invisibles ni de control: el nombre que se ve es el que se cifra
+    const name = cleanText(draft)
     if (!name) return
     if (people.some((p) => p.name.toLocaleLowerCase('es') === name.toLocaleLowerCase('es'))) {
       setInputError(`Ya hay alguien llamado ${name}. Añade una inicial para distinguirlos.`)
@@ -30,30 +36,29 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
   const removePerson = (id) => {
     set({
       people: people.filter((p) => p.id !== id),
-      exclusions: exclusions.filter(([a, b]) => a !== id && b !== id),
+      blocks: blocks.filter(([g, r]) => g !== id && r !== id),
     })
     if (openRow === id) setOpenRow(null)
   }
 
-  const toggleExclusion = (a, b) => {
-    const key = pairKey(a, b)
+  const toggleBlock = (giver, receiver) => {
     set({
-      exclusions: blocked.has(key)
-        ? exclusions.filter(([x, y]) => pairKey(x, y) !== key)
-        : [...exclusions, [a, b]],
+      blocks: isBlocked(giver, receiver)
+        ? blocks.filter(([g, r]) => !(g === giver && r === receiver))
+        : [...blocks, [giver, receiver]],
     })
   }
 
   const missing = Math.max(0, 3 - people.length)
 
   return (
-    <main className="mx-auto max-w-md px-6 pt-14 pb-20">
+    <main className="mx-auto max-w-md px-5 pt-16 pb-6 min-[380px]:px-6">
       <header className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-5xl font-extrabold tracking-tight">Amigo secreto</h1>
-          <p className="mt-4 text-carbon/80 text-pretty">
-            Anota a quienes participan y marca quiénes no deben tocarse entre sí. Cada persona recibe un enlace con
-            su sobre cerrado.
+          <h1 className="text-[2.5rem] leading-none font-extrabold tracking-tight min-[380px]:text-5xl">Amigo secreto</h1>
+          <p className="mt-4 text-ink/80 text-pretty">
+            Anota a quienes participan y marca quién no puede regalarle a quién. Cada persona recibe un enlace con su
+            sobre cerrado.
           </p>
         </div>
         <WaxSeal initial="A" size={64} className="mt-1 shrink-0 -rotate-12" />
@@ -70,7 +75,7 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
             maxLength={60}
           />
         </label>
-        <div className="grid grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 gap-6 min-[380px]:grid-cols-2 min-[380px]:gap-5">
           <label className="block">
             <span className="text-sm font-medium">Presupuesto</span>
             <input
@@ -92,7 +97,7 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
             />
           </label>
         </div>
-        <p className="text-sm text-carbon/75">Los tres son opcionales y aparecen dentro de cada sobre.</p>
+        <p className="text-sm text-ink/75">Los tres son opcionales y aparecen al abrir cada sobre.</p>
       </section>
 
       <section className="mt-12" aria-labelledby="participantes">
@@ -100,7 +105,7 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
           <h2 id="participantes" className="text-lg font-bold">
             Participantes
           </h2>
-          {people.length > 0 && <span className="text-sm text-carbon/75">{people.length} en total</span>}
+          {people.length > 0 && <span className="text-sm text-ink/75">{people.length} en total</span>}
         </div>
 
         <form onSubmit={addPerson} className="mt-3 flex items-end gap-3">
@@ -115,6 +120,11 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
               }}
               placeholder="Escribe un nombre"
               maxLength={40}
+              autoComplete="off"
+              autoCapitalize="words"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="enter"
               aria-invalid={!!inputError}
               aria-describedby={inputError ? 'name-error' : undefined}
             />
@@ -124,21 +134,23 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
           </button>
         </form>
         {inputError && (
-          <p id="name-error" className="mt-2 text-sm font-medium text-lacre" role="alert">
+          <p id="name-error" className="mt-2 text-sm font-medium text-lacre-ink" role="alert">
             {inputError}
           </p>
         )}
 
         {people.length === 0 ? (
-          <p className="mt-6 text-carbon/75">Empieza por ti y sigue con el resto. Pulsa Enter para añadir más rápido.</p>
+          <p className="mt-6 text-ink/75">Empieza por ti y sigue con el resto.</p>
         ) : (
           <ul className="mt-4">
             {people.map((p) => {
-              const excluded = exclusionsOf(p.id)
               const expanded = openRow === p.id
-              const others = people.filter((o) => o.id !== p.id)
+              const others = othersOf(p.id)
+              const noGive = cannotGiveTo(p.id)
+              const noReceive = cannotReceiveFrom(p.id)
+              const rules = noGive.length + noReceive.length
               return (
-                <li key={p.id} className="rule-dotted py-3">
+                <li key={p.id} className="rule-dotted py-2">
                   <div className="flex items-center gap-3">
                     <span className="min-w-0 flex-1 truncate font-hand text-lg">{p.name}</span>
                     <button
@@ -149,12 +161,12 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
                       onClick={() => setOpenRow(expanded ? null : p.id)}
                       disabled={others.length === 0}
                     >
-                      {excluded.length ? `No con ${excluded.length}` : 'Exclusiones'}
+                      {rules ? `${rules} ${rules === 1 ? 'exclusión' : 'exclusiones'}` : 'Exclusiones'}
                     </button>
                     <button
                       type="button"
                       onClick={() => removePerson(p.id)}
-                      className="grid size-8 shrink-0 place-items-center rounded-full text-carbon/70 hover:bg-carbon/10 hover:text-carbon"
+                      className="-mr-2.5 grid size-11 shrink-0 place-items-center rounded-full text-ink/70 hover:bg-ink/10 hover:text-ink"
                       aria-label={`Quitar a ${p.name}`}
                     >
                       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -163,37 +175,33 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
                     </button>
                   </div>
 
-                  {!expanded && excluded.length > 0 && (
-                    <p className="mt-1 text-sm text-carbon/75">
-                      No se tocan con {excluded.map((o) => o.name).join(', ')}
-                    </p>
+                  {!expanded && rules > 0 && (
+                    <div className="mt-0.5 space-y-0.5 text-sm text-ink/75">
+                      {noGive.length > 0 && <p>No le regala a {noGive.map((o) => o.name).join(', ')}</p>}
+                      {noReceive.length > 0 && <p>No recibe de {noReceive.map((o) => o.name).join(', ')}</p>}
+                    </div>
                   )}
+                  {!expanded && <Constraint person={p} others={others} noGive={noGive} noReceive={noReceive} />}
 
                   {expanded && (
-                    <div id={`excl-${p.id}`} className="mt-3">
-                      <p className="text-sm text-carbon/80">
-                        Marca a quienes no deben tocarse con {p.name}, en ningún sentido:
+                    <div id={`excl-${p.id}`} className="mt-3 mb-2 space-y-5">
+                      <ChipGroup
+                        legend={`${p.name} no puede regalarle a:`}
+                        people={others}
+                        isOn={(o) => isBlocked(p.id, o.id)}
+                        onToggle={(o) => toggleBlock(p.id, o.id)}
+                      />
+                      <ChipGroup
+                        legend={`No pueden regalarle a ${p.name}:`}
+                        people={others}
+                        isOn={(o) => isBlocked(o.id, p.id)}
+                        onToggle={(o) => toggleBlock(o.id, p.id)}
+                      />
+                      <p className="text-sm text-ink/75">
+                        Cada marca va en un solo sentido. Para que dos personas no se regalen entre sí, márcala en
+                        las dos listas.
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {others.map((o) => {
-                          const on = blocked.has(pairKey(p.id, o.id))
-                          return (
-                            <button
-                              key={o.id}
-                              type="button"
-                              aria-pressed={on}
-                              onClick={() => toggleExclusion(p.id, o.id)}
-                              className={`rounded-full border-[1.5px] px-3 py-1 text-sm font-medium transition-colors ${
-                                on
-                                  ? 'border-carbon bg-carbon text-kraft'
-                                  : 'border-carbon/40 hover:border-carbon'
-                              }`}
-                            >
-                              {o.name}
-                            </button>
-                          )
-                        })}
-                      </div>
+                      <Constraint person={p} others={others} noGive={noGive} noReceive={noReceive} />
                     </div>
                   )}
                 </li>
@@ -203,21 +211,72 @@ export default function CreateGroup({ group, onChange, onDraw, error }) {
         )}
       </section>
 
-      <div className="mt-12">
+      <div className="sticky bottom-0 -mx-5 mt-10 bg-linear-to-t from-paper from-70% to-transparent px-5 pt-8 pb-[max(1.25rem,env(safe-area-inset-bottom))] min-[380px]:-mx-6 min-[380px]:px-6">
         {error && (
-          <p className="mb-4 font-medium text-lacre" role="alert">
+          <p className="mb-4 font-medium text-lacre-ink" role="alert">
             {error}
           </p>
         )}
-        <button type="button" className="btn-lacre w-full text-base" disabled={missing > 0} onClick={onDraw}>
-          Sortear y cerrar los sobres
+        <button type="button" className="btn-lacre w-full text-base" disabled={missing > 0 || busy} onClick={onDraw}>
+          {busy ? 'Cerrando los sobres…' : 'Sortear y cerrar los sobres'}
         </button>
         {missing > 0 && (
-          <p className="mt-3 text-center text-sm text-carbon/75">
+          <p className="mt-3 text-center text-sm text-ink/75">
             {missing === 1 ? 'Falta 1 persona' : `Faltan ${missing} personas`} para poder sortear.
           </p>
         )}
       </div>
     </main>
+  )
+}
+
+// Chips que se activan para marcar una exclusión en un sentido.
+function ChipGroup({ legend, people, isOn, onToggle }) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">{legend}</legend>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {people.map((o) => {
+          const on = isOn(o)
+          return (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(o)}
+              className={`min-h-10 rounded-full border-[1.5px] px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                on ? 'border-ink bg-ink text-paper line-through decoration-paper/60' : 'border-ink/40 hover:border-ink'
+              }`}
+            >
+              {o.name}
+            </button>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+// Avisa cuando las exclusiones dejan a alguien sin opciones o con una sola,
+// para que quien organiza vea la consecuencia antes de sortear.
+function Constraint({ person, others, noGive, noReceive }) {
+  const canGive = others.filter((o) => !noGive.includes(o))
+  const canReceive = others.filter((o) => !noReceive.includes(o))
+  const notes = []
+  if (canReceive.length === 0) notes.push({ bad: true, text: `Nadie puede regalarle a ${person.name}.` })
+  else if (canReceive.length === 1 && noReceive.length > 0)
+    notes.push({ bad: false, text: `Solo ${canReceive[0].name} puede regalarle a ${person.name}.` })
+  if (canGive.length === 0) notes.push({ bad: true, text: `${person.name} no tiene a quién regalarle.` })
+  else if (canGive.length === 1 && noGive.length > 0)
+    notes.push({ bad: false, text: `${person.name} solo puede regalarle a ${canGive[0].name}.` })
+  if (!notes.length) return null
+  return (
+    <div className="mt-1 space-y-0.5 text-sm">
+      {notes.map((n) => (
+        <p key={n.text} className={n.bad ? 'font-medium text-lacre-ink' : 'font-medium'}>
+          {n.text}
+        </p>
+      ))}
+    </div>
   )
 }

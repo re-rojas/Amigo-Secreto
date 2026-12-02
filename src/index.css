@@ -1,14 +1,24 @@
 @import "tailwindcss";
 
 /* ── Design tokens ─────────────────────────────────────────────
-   Tres colores. Todo lo demás son mezclas de estos tres.
-   kraft  = papel de sobre (fondo)
-   carbon = tinta (texto, reglas, sombras)
-   lacre  = sello de cera (acción principal y sello, nada más)     */
+   Tres colores: kraft, carbón y lacre. Todo lo demás son mezclas.
+
+   Tokens de papel (fijos): el sobre, la tarjeta y el sello son objetos
+   físicos y no cambian con el tema.
+     kraft  = papel de sobre
+     carbon = tinta
+   Tokens de página (cambian con el tema):
+     paper     = fondo de la página
+     ink       = texto, reglas, bordes
+     lacre     = relleno del botón principal
+     lacre-ink = texto en color de acento (errores)                    */
 @theme {
   --color-kraft: #e4d5b7;
   --color-carbon: #2a2622;
   --color-lacre: #8c1d2c;
+  --color-lacre-ink: #8c1d2c;
+  --color-paper: #e4d5b7;
+  --color-ink: #2a2622;
 
   --font-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-hand: "Kalam", "Segoe Print", cursive;
@@ -28,11 +38,22 @@
   --ease-paper: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+/* Modo oscuro: la página se vuelve carbón y la tinta kraft.
+   El lacre se aclara lo justo para mantener contraste sobre el fondo oscuro. */
+[data-theme="dark"] {
+  --color-paper: #2a2622;
+  --color-ink: #e4d5b7;
+  --color-lacre: #a82a3c;
+  --color-lacre-ink: #e07a87;
+  color-scheme: dark;
+}
+
 @layer base {
   html {
-    background-color: var(--color-kraft);
-    color: var(--color-carbon);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
   }
   body {
     min-height: 100dvh;
@@ -40,7 +61,7 @@
     font-feature-settings: "ss01", "kern";
     text-rendering: optimizeLegibility;
   }
-  /* Fibras del papel: ruido SVG multiplicado sobre el kraft */
+  /* Fibras del papel: ruido SVG multiplicado sobre el fondo */
   body::before {
     content: "";
     position: fixed;
@@ -51,46 +72,54 @@
     mix-blend-mode: multiply;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .14 0 0 0 0 .12 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
+  /* En oscuro, la fibra se ve como polvo claro sobre papel carbón */
+  [data-theme="dark"] body::before {
+    filter: invert(1);
+    mix-blend-mode: screen;
+    opacity: 0.18;
+  }
   #root {
     position: relative;
     z-index: 1;
   }
   :focus-visible {
-    outline: 2px solid var(--color-lacre);
+    outline: 2px solid var(--color-lacre-ink);
     outline-offset: 3px;
     border-radius: 4px;
   }
   ::selection {
-    background: color-mix(in oklab, var(--color-lacre) 25%, transparent);
+    background: color-mix(in oklab, var(--color-lacre) 30%, transparent);
   }
 }
 
 @layer components {
   /* Línea punteada, como la perforación de un sobre */
   .rule-dotted {
-    background-image: radial-gradient(circle, color-mix(in oklab, var(--color-carbon) 45%, transparent) 1px, transparent 1.4px);
+    background-image: radial-gradient(circle, color-mix(in oklab, var(--color-ink) 45%, transparent) 1px, transparent 1.4px);
     background-size: 7px 3px;
     background-repeat: repeat-x;
     background-position: left bottom;
   }
 
-  /* Campo de texto: renglón para escribir, no una caja */
+  /* Campo de texto: renglón para escribir, no una caja.
+     16px mínimo para que iOS no haga zoom al enfocar. */
   .field {
     width: 100%;
     background: transparent;
     border: 0;
-    border-bottom: 1.5px solid color-mix(in oklab, var(--color-carbon) 35%, transparent);
-    padding: 0.5rem 0 0.4rem;
-    font-size: var(--text-base);
-    color: var(--color-carbon);
+    border-radius: 0;
+    border-bottom: 1.5px solid color-mix(in oklab, var(--color-ink) 35%, transparent);
+    padding: 0.6rem 0 0.45rem;
+    font-size: max(16px, var(--text-base));
+    color: var(--color-ink);
     transition: border-color 150ms;
   }
   .field::placeholder {
-    color: color-mix(in oklab, var(--color-carbon) 48%, var(--color-kraft));
+    color: color-mix(in oklab, var(--color-ink) 50%, var(--color-paper));
   }
   .field:focus {
     outline: none;
-    border-bottom-color: var(--color-lacre);
+    border-bottom-color: var(--color-lacre-ink);
   }
 
   /* Botón principal: lacre presionable */
@@ -99,11 +128,13 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
+    min-height: 3.25rem;
     background: var(--color-lacre);
     color: var(--color-kraft);
     font-weight: 700;
     border-radius: 6px;
     padding: 0.85rem 1.25rem;
+    touch-action: manipulation;
     box-shadow:
       inset 0 1px 0 color-mix(in oklab, var(--color-kraft) 25%, transparent),
       0 2px 0 color-mix(in oklab, var(--color-lacre), var(--color-carbon) 55%),
@@ -121,40 +152,56 @@
     cursor: not-allowed;
   }
 
-  /* Botón secundario: tinta sobre papel */
+  /* Botón secundario: tinta sobre papel. 44px de alto para el dedo. */
   .btn-ink {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
+    min-height: 2.75rem;
     border-radius: 6px;
     padding: 0.55rem 0.8rem;
     font-weight: 500;
     font-size: var(--text-sm);
-    border: 1.5px solid color-mix(in oklab, var(--color-carbon) 70%, transparent);
+    touch-action: manipulation;
+    border: 1.5px solid color-mix(in oklab, var(--color-ink) 70%, transparent);
     transition: background-color 120ms, color 120ms;
   }
-  .btn-ink:hover {
-    background: color-mix(in oklab, var(--color-carbon) 8%, transparent);
+  .btn-ink:disabled {
+    opacity: 0.45;
+  }
+  @media (hover: hover) {
+    .btn-ink:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--color-ink) 8%, transparent);
+    }
   }
 
+  /* Enlace de texto con área táctil ampliada sin mover el layout */
   .link-quiet {
+    position: relative;
     font-size: var(--text-sm);
     font-weight: 500;
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
-    text-decoration-color: color-mix(in oklab, var(--color-carbon) 40%, transparent);
+    text-decoration-color: color-mix(in oklab, var(--color-ink) 40%, transparent);
+    touch-action: manipulation;
+  }
+  .link-quiet::after {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
   }
   .link-quiet:hover {
     text-decoration-color: currentColor;
   }
 
-  /* ── El sobre ─────────────────────────────────────────────── */
+  /* ── El sobre (objeto físico: siempre kraft) ─────────────────── */
   .envelope {
     position: relative;
     aspect-ratio: 7 / 5;
     perspective: 1100px;
+    color: var(--color-carbon);
   }
   .envelope__back {
     position: absolute;
@@ -165,6 +212,13 @@
       0 1px 0 color-mix(in oklab, var(--color-carbon) 20%, transparent),
       0 18px 30px -14px color-mix(in oklab, var(--color-carbon) 55%, transparent),
       0 40px 60px -30px color-mix(in oklab, var(--color-carbon) 35%, transparent);
+  }
+  /* Sobre la mesa oscura, la sombra no se vería: un halo cálido lo despega */
+  [data-theme="dark"] .envelope__back {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--color-kraft) 12%, transparent),
+      0 24px 40px -16px rgb(0 0 0 / 0.7),
+      0 0 90px -10px color-mix(in oklab, var(--color-kraft) 16%, transparent);
   }
   .envelope__card {
     position: absolute;
@@ -194,6 +248,7 @@
     top: 0;
     height: 58%;
     transform-origin: top center;
+    -webkit-transform-style: preserve-3d;
     transform-style: preserve-3d;
     transition: transform 650ms var(--ease-paper);
   }
@@ -203,6 +258,7 @@
     position: absolute;
     inset: 0;
     clip-path: polygon(0 0, 100% 0, 50% 100%);
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
   }
   /* exterior de la solapa */
@@ -243,13 +299,32 @@
   }
 
   .seal-button {
+    touch-action: manipulation;
     transition: transform 160ms var(--ease-paper);
   }
-  .seal-button:hover {
-    transform: translate(-50%, -50%) scale(1.04) !important;
+  @media (hover: hover) {
+    .seal-button:hover:not(:disabled) {
+      transform: translate(-50%, -50%) scale(1.04) !important;
+    }
   }
-  .seal-button:active {
+  .seal-button:active:not(:disabled) {
     transform: translate(-50%, -50%) scale(0.96) !important;
+  }
+  /* Un latido suave para invitar a tocar el sello (solo si no se pidió reducir movimiento) */
+  @media (prefers-reduced-motion: no-preference) {
+    .seal-button:not(:disabled) svg {
+      animation: seal-breathe 2.8s ease-in-out 1.2s infinite;
+    }
+  }
+}
+
+@keyframes seal-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
   }
 }
 
@@ -275,5 +350,6 @@
     transition-delay: 0ms !important;
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

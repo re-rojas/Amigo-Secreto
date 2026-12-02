@@ -18,7 +18,7 @@ export default function Envelope({ phase, initial, onOpen, children }) {
 
         <div
           className="envelope__card px-[7%] pt-[6%]"
-          style={{ transform: cardOut ? 'translateY(-62%)' : 'translateY(0)', zIndex: 2 }}
+          style={{ transform: cardOut ? 'translateY(-66%)' : 'translateY(0)', zIndex: 2 }}
         >
           {children}
         </div>

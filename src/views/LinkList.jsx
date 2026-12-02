@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import WaxSeal from '../components/WaxSeal'
-import { encodeEnvelope, envelopeUrl } from '../lib/codec'
+import { envelopeUrl, isCurrentFormat } from '../lib/codec'
 
 async function copyText(text) {
   try {
@@ -13,28 +13,24 @@ async function copyText(text) {
     ta.setAttribute('readonly', '')
     ta.style.position = 'fixed'
     ta.style.opacity = '0'
+    ta.style.fontSize = '16px' // evita el zoom de iOS
     document.body.appendChild(ta)
     ta.select()
+    ta.setSelectionRange(0, text.length) // iOS ignora select() sin esto
     const ok = document.execCommand('copy')
     ta.remove()
     return ok
   }
 }
 
-export default function LinkList({ group, result, onCopied, onEdit, onRedraw }) {
-  const [justCopied, setJustCopied] = useState(null)
+export default function LinkList({ group, result, error, onCopied, onEdit, onRedraw }) {
+  const [flash, setFlash] = useState(null) // { id, ok }
   const byId = Object.fromEntries(group.people.map((p) => [p.id, p]))
 
-  const envelopes = result.pairs.map(({ giverId, receiverId }) => {
+  // Los sobres se cifran una vez al sortear (App.jsx); aquí solo se arman los enlaces.
+  const envelopes = result.pairs.map(({ giverId, code }) => {
     const to = byId[giverId]?.name ?? ''
-    const code = encodeEnvelope({
-      to,
-      gift: byId[receiverId]?.name ?? '',
-      group: group.name.trim(),
-      budget: group.budget.trim(),
-      date: group.date.trim(),
-    })
-    const url = envelopeUrl(code)
+    const url = isCurrentFormat(code) ? envelopeUrl(code) : null
     const message = `Hola ${to}, este es tu sobre del amigo secreto${
       group.name.trim() ? ` de ${group.name.trim()}` : ''
     }. Ábrelo solo tú: ${url}`
@@ -45,19 +41,19 @@ export default function LinkList({ group, result, onCopied, onEdit, onRedraw }) 
   const done = envelopes.filter((e) => copied[e.id]).length
 
   const copy = async (env) => {
-    if (await copyText(env.url)) {
-      onCopied(env.id)
-      setJustCopied(env.id)
-      setTimeout(() => setJustCopied((c) => (c === env.id ? null : c)), 1800)
-    }
+    if (!env.url) return
+    const ok = await copyText(env.url)
+    if (ok) onCopied(env.id)
+    setFlash({ id: env.id, ok })
+    if (ok) setTimeout(() => setFlash((f) => (f?.id === env.id ? null : f)), 1800)
   }
 
   return (
-    <main className="mx-auto max-w-md px-6 pt-14 pb-20">
+    <main className="mx-auto max-w-md px-5 pt-16 pb-[max(4rem,env(safe-area-inset-bottom))] min-[380px]:px-6">
       <header>
-        {group.name.trim() && <p className="text-sm font-medium text-carbon/75">{group.name.trim()}</p>}
-        <h1 className="mt-1 text-5xl font-extrabold tracking-tight">Sobres cerrados</h1>
-        <p className="mt-4 text-carbon/80 text-pretty">
+        {group.name.trim() && <p className="text-sm font-medium text-ink/75">{group.name.trim()}</p>}
+        <h1 className="mt-1 text-[2.5rem] leading-none font-extrabold tracking-tight min-[380px]:text-5xl">Sobres cerrados</h1>
+        <p className="mt-4 text-ink/80 text-pretty">
           Envía a cada persona su enlace: solo verá a quién le toca regalar. Si tú también participas, no abras los
           sobres de los demás.
         </p>
@@ -68,37 +64,46 @@ export default function LinkList({ group, result, onCopied, onEdit, onRedraw }) 
           ? 'Todos los enlaces copiados.'
           : `${done} de ${envelopes.length} enlaces copiados`}
       </p>
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-carbon/12" aria-hidden="true">
+      <div className="mt-2 h-1 overflow-hidden rounded-full bg-ink/12" aria-hidden="true">
         <div
-          className="h-full rounded-full bg-carbon transition-[width] duration-500"
+          className="h-full rounded-full bg-ink transition-[width] duration-500"
           style={{ width: `${(done / envelopes.length) * 100}%` }}
         />
       </div>
 
+      {error && (
+        <p className="mt-6 font-medium text-lacre-ink" role="alert">
+          {error}
+        </p>
+      )}
+
       <ul className="mt-6">
         {envelopes.map((env) => {
           const isCopied = !!copied[env.id]
-          const flash = justCopied === env.id
+          const flashed = flash?.id === env.id ? flash : null
+          const ready = Boolean(env.url)
           return (
-            <li key={env.id} className="rule-dotted flex items-center gap-3 py-3.5">
+            <li key={env.id} className="rule-dotted flex flex-wrap items-center gap-3 py-3.5">
               <WaxSeal
-                initial={env.to.charAt(0).toUpperCase()}
+                initial={[...env.to][0]?.toUpperCase() ?? ""}
                 size={34}
-                className={`shrink-0 transition-opacity ${isCopied ? 'opacity-40' : ''}`}
+                className={`hidden shrink-0 transition-opacity min-[380px]:block ${isCopied ? 'opacity-40' : ''}`}
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-hand text-lg leading-tight">
                   <span className="sr-only">Sobre para </span>
                   {env.to}
                 </p>
-                <p className="text-sm text-carbon/75">{isCopied ? 'Enlace copiado' : 'Sin enviar'}</p>
+                <p className="truncate text-sm text-ink/75">{isCopied ? 'Copiado' : 'Pendiente'}</p>
               </div>
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(env.message)}`}
+                href={ready ? `https://wa.me/?text=${encodeURIComponent(env.message)}` : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => onCopied(env.id)}
-                className="grid size-10 shrink-0 place-items-center rounded-md text-carbon/80 hover:bg-carbon/10 hover:text-carbon"
+                referrerPolicy="no-referrer"
+                aria-disabled={!ready}
+                onClick={() => ready && onCopied(env.id)}
+                className="grid size-11 shrink-0 place-items-center rounded-md text-ink/80 hover:bg-ink/10 hover:text-ink"
                 aria-label={`Enviar el sobre de ${env.to} por WhatsApp`}
                 title="Enviar por WhatsApp"
               >
@@ -109,10 +114,23 @@ export default function LinkList({ group, result, onCopied, onEdit, onRedraw }) 
               <button
                 type="button"
                 onClick={() => copy(env)}
-                className={`btn-ink w-[7.5rem] shrink-0 ${flash ? 'border-carbon bg-carbon text-kraft hover:bg-carbon' : ''}`}
+                disabled={!ready}
+                className={`btn-ink w-[7.5rem] shrink-0 ${flashed?.ok ? 'border-ink bg-ink text-paper hover:bg-ink' : ''}`}
               >
-                {flash ? 'Copiado' : 'Copiar enlace'}
+                {!ready ? 'Preparando…' : flashed ? (flashed.ok ? 'Copiado' : 'Reintentar') : 'Copiar enlace'}
               </button>
+              {flashed && !flashed.ok && (
+                <label className="basis-full">
+                  <span className="text-sm text-lacre-ink">El navegador no dejó copiar. Selecciona el enlace y cópialo a mano:</span>
+                  <input
+                    readOnly
+                    autoFocus
+                    value={env.url}
+                    onFocus={(e) => e.target.select()}
+                    className="field text-sm"
+                  />
+                </label>
+              )}
             </li>
           )
         })}
@@ -126,7 +144,7 @@ export default function LinkList({ group, result, onCopied, onEdit, onRedraw }) 
           Volver a sortear
         </button>
       </div>
-      <p className="mt-3 text-sm text-carbon/75">
+      <p className="mt-3 text-sm text-ink/75">
         Ambas opciones cambian todos los enlaces. Los que ya enviaste dejarán de coincidir con el nuevo sorteo.
       </p>
     </main>
