@@ -117,6 +117,23 @@
   .field::placeholder {
     color: color-mix(in oklab, var(--color-ink) 50%, var(--color-paper));
   }
+  /* Selector de fecha nativo: misma línea que los demás campos */
+  .field-date {
+    min-height: 2.6rem;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .field-date[data-empty="true"] {
+    color: color-mix(in oklab, var(--color-ink) 50%, var(--color-paper));
+  }
+  .field-date::-webkit-date-and-time-value {
+    text-align: left; /* iOS lo centra por defecto */
+  }
+  .field-date::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.7;
+  }
   .field:focus {
     outline: none;
     border-bottom-color: var(--color-lacre-ink);

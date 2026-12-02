@@ -16,6 +16,8 @@
 // su propia clave. Eso exigiría un secreto que el participante no tenga, y sin
 // servidor no hay dónde guardarlo.
 
+import { isBudget, isIsoDate } from './format'
+
 const PREFIX_V2 = '2.'
 const KEY_BYTES = 16 // AES-128
 const IV_BYTES = 12 // recomendado para GCM
@@ -23,7 +25,7 @@ const TAG_BYTES = 16
 const AAD = new TextEncoder().encode('amigo-secreto/sobre/v2') // ata el cifrado a esta app
 
 // Límites de longitud (coinciden con los maxLength del formulario)
-export const LIMITS = { to: 40, gift: 40, group: 60, budget: 30, date: 40 }
+export const LIMITS = { to: 40, gift: 40, group: 60 }
 const MAX_CODE_LENGTH = 1024 // ningún sobre legítimo se acerca a esto
 
 // ── Texto ─────────────────────────────────────────────────────
@@ -52,8 +54,10 @@ function validate(c) {
     to: field(c.t, LIMITS.to, true),
     gift: field(c.g, LIMITS.gift, true),
     group: field(c.n, LIMITS.group, false),
-    budget: field(c.b, LIMITS.budget, false),
-    date: field(c.d, LIMITS.date, false),
+    // Presupuesto (solo dígitos) y fecha (AAAA-MM-DD) son opcionales: si no tienen
+    // la forma esperada se descartan en vez de mostrarse tal cual.
+    budget: isBudget(c.b) ? c.b : '',
+    date: isIsoDate(c.d) ? c.d : '',
   }
 }
 

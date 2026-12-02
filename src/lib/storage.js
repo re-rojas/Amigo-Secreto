@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { LIMITS, cleanText } from './codec'
+import { isIsoDate, onlyDigits } from './format'
 
 const KEY = 'amigo-secreto:v1'
 
@@ -35,8 +36,10 @@ function sanitize(raw) {
     .filter(([a, b]) => !seenBlocks.has(`${a}>${b}`) && seenBlocks.add(`${a}>${b}`))
   const group = {
     name: isStr(g.name) ? g.name.slice(0, LIMITS.group) : '',
-    budget: isStr(g.budget) ? g.budget.slice(0, LIMITS.budget) : '',
-    date: isStr(g.date) ? g.date.slice(0, LIMITS.date) : '',
+    // Versiones anteriores guardaban texto libre ("$25.000", "24 de diciembre"):
+    // el presupuesto se reduce a dígitos y una fecha que no sea AAAA-MM-DD se descarta.
+    budget: onlyDigits(g.budget),
+    date: isIsoDate(g.date) ? g.date : '',
     people,
     blocks,
   }
@@ -54,10 +57,14 @@ function sanitize(raw) {
       r.pairs.every((p) => p.giverId !== p.receiverId)
     if (valid) {
       result = {
+        // Si el presupuesto o la fecha cambiaron de formato, los sobres ya cifrados
+        // llevan el valor antiguo: se quitan los códigos para volver a sellarlos.
         pairs: r.pairs.map((p) => ({
           giverId: p.giverId,
           receiverId: p.receiverId,
-          ...(isStr(p.code) ? { code: p.code } : {}),
+          ...(isStr(p.code) && group.budget === (g.budget ?? '') && group.date === (g.date ?? '')
+            ? { code: p.code }
+            : {}),
         })),
         copied: Object.fromEntries(
           Object.entries(r.copied && typeof r.copied === 'object' ? r.copied : {}).filter(

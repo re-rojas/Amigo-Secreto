@@ -3,6 +3,7 @@ import WaxSeal from '../components/WaxSeal'
 import { blockKey } from '../lib/draw'
 import { newId } from '../lib/storage'
 import { cleanText } from '../lib/codec'
+import { groupDigits, onlyDigits, todayIso } from '../lib/format'
 
 export default function CreateGroup({ group, onChange, onDraw, error, busy = false }) {
   const [draft, setDraft] = useState('')
@@ -77,27 +78,63 @@ export default function CreateGroup({ group, onChange, onDraw, error, busy = fal
         </label>
         <div className="grid grid-cols-1 gap-6 min-[380px]:grid-cols-2 min-[380px]:gap-5">
           <label className="block">
-            <span className="text-sm font-medium">Presupuesto</span>
-            <input
-              className="field"
-              value={group.budget}
-              onChange={(e) => set({ budget: e.target.value })}
-              placeholder="$20.000"
-              maxLength={30}
-            />
+            <span className="block text-sm font-medium">Presupuesto</span>
+            {/* Solo dígitos: se guarda "20000" y se muestra "20.000" con el $ fijo delante */}
+            <span className="relative block">
+              <span className="pointer-events-none absolute top-1/2 left-0 -translate-y-1/2 pt-0.5 text-ink/75" aria-hidden="true">
+                $
+              </span>
+              <input
+                className="field pl-4"
+                inputMode="numeric"
+                autoComplete="off"
+                enterKeyHint="next"
+                value={groupDigits(group.budget)}
+                onChange={(e) => set({ budget: onlyDigits(e.target.value) })}
+                onPaste={(e) => {
+                  e.preventDefault()
+                  set({ budget: onlyDigits(e.clipboardData.getData('text')) })
+                }}
+                placeholder="20.000"
+                aria-label="Presupuesto en pesos"
+              />
+            </span>
           </label>
-          <label className="block">
-            <span className="text-sm font-medium">Fecha del intercambio</span>
+          <div className="relative">
+            <label htmlFor="fecha" className="block text-sm font-medium">
+              Fecha del intercambio
+            </label>
             <input
-              className="field"
+              id="fecha"
+              type="date"
+              className="field field-date"
+              data-empty={!group.date}
               value={group.date}
+              min={todayIso()}
               onChange={(e) => set({ date: e.target.value })}
-              placeholder="24 de diciembre"
-              maxLength={40}
+              // Abre el calendario al tocar cualquier parte del campo, no solo el icono
+              onClick={(e) => {
+                try {
+                  e.currentTarget.showPicker()
+                } catch {
+                  /* navegadores sin showPicker abren el suyo igual */
+                }
+              }}
             />
-          </label>
+            {/* Fuera del flujo, en el hueco bajo el campo: no empuja ni descuadra la fila.
+                Hace falta porque el selector de iOS no trae botón para borrar. */}
+            {group.date && (
+              <button
+                type="button"
+                className="link-quiet absolute top-full right-0 mt-1.5 text-ink/75"
+                onClick={() => set({ date: '' })}
+              >
+                Quitar fecha
+              </button>
+            )}
+          </div>
         </div>
-        <p className="text-sm text-ink/75">Los tres son opcionales y aparecen al abrir cada sobre.</p>
+        <p className="!mt-9 text-sm text-ink/75">Los tres son opcionales y aparecen al abrir cada sobre.</p>
       </section>
 
       <section className="mt-12" aria-labelledby="participantes">

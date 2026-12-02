@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Envelope from '../components/Envelope'
 import { decodeEnvelope } from '../lib/codec'
+import { formatBudget, formatDate } from '../lib/format'
 
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -92,13 +93,13 @@ export default function Reveal({ code }) {
                 {data.budget && (
                   <>
                     <dt className="text-ink/75">Presupuesto</dt>
-                    <dd className="font-bold">{data.budget}</dd>
+                    <dd className="font-bold">{formatBudget(data.budget)}</dd>
                   </>
                 )}
                 {data.date && (
                   <>
                     <dt className="text-ink/75">Intercambio</dt>
-                    <dd className="font-bold">{data.date}</dd>
+                    <dd className="font-bold">{formatDate(data.date)}</dd>
                   </>
                 )}
               </dl>
